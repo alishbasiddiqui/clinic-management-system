@@ -1,3 +1,4 @@
+
 import importlib.util
 import io
 import tempfile
@@ -5,14 +6,18 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.contrib.auth import get_user_model
+from django.test import SimpleTestCase, TestCase
 
-from .models import Patient, Prescription, Visit
+from clinic.models import ClinicProfile
 
 
 def load_consultation_module():
     module_path = Path(__file__).resolve().parents[1] / "doctor_module.py"
-    spec = importlib.util.spec_from_file_location("consultation_prescription_module", module_path)
+    spec = importlib.util.spec_from_file_location(
+        "consultation_prescription_module",
+        module_path
+    )
     module = importlib.util.module_from_spec(spec)
     assert spec is not None and spec.loader is not None
     spec.loader.exec_module(module)
@@ -20,6 +25,7 @@ def load_consultation_module():
 
 
 class ConsultationPrescriptionModuleTests(SimpleTestCase):
+
     def test_get_doctor_patients_is_case_insensitive(self):
         module = load_consultation_module()
         patients = [
@@ -85,10 +91,10 @@ class ConsultationPrescriptionModuleTests(SimpleTestCase):
 
     def test_load_patients_creates_sample_data_when_file_missing(self):
         module = load_consultation_module()
+
         with tempfile.TemporaryDirectory() as temp_dir:
             missing_file = Path(temp_dir) / "missing_clinic_data.json"
             module.DATA_FILE = missing_file
-
             patients = module.load_patients()
 
         self.assertIsInstance(patients, list)
@@ -96,99 +102,46 @@ class ConsultationPrescriptionModuleTests(SimpleTestCase):
         self.assertEqual(patients[0]["doctor"], "Dr. Ahmed")
 
 
-@override_settings(ROOT_URLCONF="doctor.urls")
 class ClinicWorkflowTests(TestCase):
-    def setUp(self):
-        Patient.objects.create(
-            token=101,
-            patient_id="P101",
-            name="Alex Patient",
-            age=36,
-            gender="Other",
-            problem="Headache",
-            priority="Normal",
-            doctor="Dr. Ahmed",
-        )
-        session = self.client.session
-        session["doctor"] = "Dr. Ahmed"
-        session.save()
 
-    def test_doctor_selection_logs_in_case_insensitively(self):
-        self.client.session.flush()
-        self.assertContains(self.client.get("/login/"), "Dr. Ahmed")
-        response = self.client.post("/login/", {"doctor": "dr. ahmed"})
-        self.assertRedirects(response, "/")
-        self.assertEqual(self.client.session["doctor"], "Dr. Ahmed")
-        self.assertEqual(self.client.get("/").status_code, 200)
+    def test_anonymous_user_cannot_access_doctor_dashboard(self):
+        response = self.client.get("/doctor-dashboard/")
 
-    def test_registration_consultation_prescription_and_history(self):
-        registration = self.client.post(
-            "/patients/register/",
-            {
-                "patient_id": "P102",
-                "name": "Sam Patient",
-                "age": 29,
-                "gender": "Female",
-                "problem": "Breathing difficulty",
-                "priority": "Emergency",
-            },
-        )
-        self.assertRedirects(registration, "/patient/102/")
-        patient = Patient.objects.get(token=102)
-        self.assertEqual(patient.doctor, "Dr. Ahmed")
-        self.assertEqual(patient.status, Patient.STATUS_WAITING)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url.split("?")[0], "/")
 
-        dashboard = self.client.get("/")
-        self.assertContains(dashboard, "Sam Patient")
-        self.assertLess(
-            dashboard.content.index(b"Sam Patient"),
-            dashboard.content.index(b"Alex Patient"),
+    def test_receptionist_cannot_access_doctor_dashboard(self):
+        user = get_user_model().objects.create_user(
+            username="receptionist_test",
+            password="StrongPass1!"
         )
 
-        examine_response = self.client.post(
-            "/patient/102/examine/",
-            {"examination": "Patient assessed and stable."},
+        ClinicProfile.objects.create(
+            user=user,
+            role=ClinicProfile.RECEPTIONIST
         )
-        self.assertRedirects(examine_response, "/patient/102/")
-        patient.refresh_from_db()
-        self.assertEqual(patient.status, Patient.STATUS_IN_CONSULTATION)
 
-        prescription_response = self.client.post(
-            "/patient/102/prescribe/",
-            {
-                "medicine": "Example medicine",
-                "dosage": "One tablet",
-                "instructions": "Take after a meal",
-            },
+        self.client.force_login(user)
+
+        response = self.client.get("/doctor-dashboard/")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url.split("?")[0], "/")
+
+    def test_doctor_dashboard_requires_doctor_role(self):
+        user = get_user_model().objects.create_user(
+            username="main_doctor_test",
+            password="StrongPass1!"
         )
-        self.assertRedirects(prescription_response, "/patient/102/")
-        self.assertEqual(Prescription.objects.filter(patient=patient).count(), 1)
 
-        complete_response = self.client.post("/patient/102/complete/")
-        self.assertRedirects(complete_response, "/patient/102/")
-        patient.refresh_from_db()
-        visit = Visit.objects.get(patient=patient)
-        self.assertEqual(patient.status, Patient.STATUS_COMPLETED)
-        self.assertEqual(visit.prescriptions.count(), 1)
-        self.assertContains(self.client.get("/patient/102/history/"), "Example medicine")
-
-    def test_doctor_routes_require_a_selected_doctor(self):
-        self.client.session.flush()
-        response = self.client.get("/patients/register/")
-        self.assertRedirects(response, "/login/")
-
-    def test_register_form_rejects_duplicate_patient_id(self):
-        response = self.client.post(
-            "/patients/register/",
-            {
-                "patient_id": "P101",
-                "name": "Duplicate ID",
-                "age": 20,
-                "gender": "Other",
-                "problem": "Checkup",
-                "priority": "Normal",
-            },
+        ClinicProfile.objects.create(
+            user=user,
+            role=ClinicProfile.DOCTOR,
+            doctor_type=ClinicProfile.MAIN_DOCTOR
         )
+
+        self.client.force_login(user)
+
+        response = self.client.get("/doctor-dashboard/")
+
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Patient with this Patient id already exists.")
-        self.assertEqual(Patient.objects.count(), 1)

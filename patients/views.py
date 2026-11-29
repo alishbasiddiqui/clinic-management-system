@@ -1,6 +1,9 @@
 
+
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Max
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
 
@@ -11,28 +14,36 @@ from .forms import PatientRegistrationForm
 def register_patient(request):
     today = timezone.localdate()
 
-    # Check today's registered patients
     daily_patient_count = Patient.objects.filter(
         registered_at__date=today
     ).count()
 
     if request.method == "POST":
+        form = PatientRegistrationForm(request.POST)
 
-        # Stop registration if daily limit is reached
         if daily_patient_count >= 50:
             messages.error(
                 request,
                 "Daily registration limit reached. Maximum 50 patients are allowed per day."
             )
-            form = PatientRegistrationForm(request.POST)
 
-        else:
-            form = PatientRegistrationForm(request.POST)
+        elif form.is_valid():
+            doctor_type = form.cleaned_data["doctor_type"]
+            User = get_user_model()
 
-            if form.is_valid():
+            assigned_doctor = User.objects.filter(
+                clinic_profile__role="DOCTOR",
+                clinic_profile__doctor_type=doctor_type,
+            ).first()
+
+            if assigned_doctor is None:
+                form.add_error(
+                    "doctor_type",
+                    "Selected doctor account was not found."
+                )
+
+            else:
                 with transaction.atomic():
-
-                    # Recheck limit before saving
                     current_count = Patient.objects.filter(
                         registered_at__date=today
                     ).count()
@@ -42,8 +53,26 @@ def register_patient(request):
                             request,
                             "Daily registration limit reached. Maximum 50 patients are allowed per day."
                         )
+
                     else:
-                        patient = form.save()
+                        patient = form.save(commit=False)
+
+                        if patient.is_emergency:
+                            patient.token_number = None
+                            patient.token_date = None
+
+                        else:
+                            last_token = Patient.objects.filter(
+                                token_date=today,
+                                token_number__isnull=False,
+                            ).aggregate(
+                                highest_token=Max("token_number")
+                            )["highest_token"]
+
+                            patient.token_number = (last_token or 0) + 1
+                            patient.token_date = today
+
+                        patient.save()
 
                         Payment.objects.create(
                             patient=patient,
@@ -54,13 +83,22 @@ def register_patient(request):
 
                         DoctorAssignment.objects.create(
                             patient=patient,
-                            doctor_type=form.cleaned_data["doctor_type"],
+                            doctor_type=doctor_type,
+                            assigned_doctor=assigned_doctor,
                         )
 
-                        messages.success(
-                            request,
-                            "Patient registered successfully."
-                        )
+                        if patient.is_emergency:
+                            success_message = (
+                                "Emergency patient registered successfully. "
+                                "No normal token was generated."
+                            )
+                        else:
+                            success_message = (
+                                f"Patient registered successfully. "
+                                f"Token: T{patient.token_number:03d}"
+                            )
+
+                        messages.success(request, success_message)
 
                         return redirect(
                             "patients:patient_detail",
@@ -125,7 +163,8 @@ def payment_list(request):
 
 def assignment_list(request):
     assignments = DoctorAssignment.objects.select_related(
-        "patient"
+        "patient",
+        "assigned_doctor",
     ).order_by("-assigned_at")
 
     return render(

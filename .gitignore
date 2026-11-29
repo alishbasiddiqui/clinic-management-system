@@ -26,3 +26,6 @@ staticfiles/
 
 # Editor settings
 .vscode/
+
+# SQLite database and backups
+*.sqlite3

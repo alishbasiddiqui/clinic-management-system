@@ -1,15 +1,32 @@
 
+
 from datetime import timedelta
 from unittest.mock import patch
 
+from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from clinic.models import ClinicProfile
 from .models import Patient, Payment, DoctorAssignment
 
 
 class PatientRegistrationTests(TestCase):
+
+    def setUp(self):
+        User = get_user_model()
+
+        self.main_doctor = User.objects.create_user(
+            username="main_doctor",
+            password="testpassword123",
+        )
+
+        ClinicProfile.objects.create(
+            user=self.main_doctor,
+            role="DOCTOR",
+            doctor_type="main_doctor",
+        )
 
     def test_registration_page_opens(self):
         response = self.client.get(
@@ -51,6 +68,11 @@ class PatientRegistrationTests(TestCase):
         self.assertEqual(
             assignment.doctor_type,
             "main_doctor",
+        )
+
+        self.assertEqual(
+            assignment.assigned_doctor,
+            self.main_doctor,
         )
 
     def test_registration_blocked_after_50_patients(self):
@@ -113,3 +135,53 @@ class PatientRegistrationTests(TestCase):
         self.assertTrue(
             Patient.objects.filter(name="Next Day Patient").exists()
         )
+
+    def test_normal_patients_receive_sequential_daily_tokens(self):
+        registration_url = reverse("patients:register_patient")
+
+        for name in ["Normal Patient 1", "Normal Patient 2"]:
+            response = self.client.post(
+                registration_url,
+                {
+                    "name": name,
+                    "gender": "male",
+                    "age": 25,
+                    "payment_amount": "500.00",
+                    "payment_method": "cash",
+                    "payment_status": "paid",
+                    "doctor_type": "main_doctor",
+                },
+            )
+            self.assertEqual(response.status_code, 302)
+
+        first_patient = Patient.objects.get(name="Normal Patient 1")
+        second_patient = Patient.objects.get(name="Normal Patient 2")
+
+        self.assertEqual(first_patient.token_number, 1)
+        self.assertEqual(second_patient.token_number, 2)
+
+        self.assertEqual(first_patient.token_date, timezone.localdate())
+        self.assertEqual(second_patient.token_date, timezone.localdate())
+
+    def test_emergency_patient_does_not_receive_normal_token(self):
+        response = self.client.post(
+            reverse("patients:register_patient"),
+            {
+                "name": "Emergency Patient",
+                "gender": "male",
+                "age": 30,
+                "is_emergency": "on",
+                "payment_amount": "500.00",
+                "payment_method": "cash",
+                "payment_status": "paid",
+                "doctor_type": "main_doctor",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        patient = Patient.objects.get(name="Emergency Patient")
+
+        self.assertTrue(patient.is_emergency)
+        self.assertIsNone(patient.token_number)
+        self.assertIsNone(patient.token_date)

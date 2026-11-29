@@ -1,4 +1,5 @@
 
+
 from decimal import Decimal
 
 from django import forms
@@ -7,6 +8,7 @@ from .models import Patient, Payment, DoctorAssignment
 
 
 class PatientRegistrationForm(forms.ModelForm):
+
     payment_amount = forms.DecimalField(
         label="Payment Amount",
         min_value=Decimal("0.01"),
@@ -32,20 +34,22 @@ class PatientRegistrationForm(forms.ModelForm):
 
     class Meta:
         model = Patient
-        fields = ["name", "gender", "age", "is_emergency"]
+        fields = [
+            "name",
+            "gender",
+            "age",
+            "is_emergency",
+            "problem",
+        ]
 
         labels = {
             "name": "Patient Name",
             "gender": "Gender",
             "age": "Age",
-            "is_emergency": "Emergency Case",
+            "is_emergency": "Emergency Patient",
+            "problem": "Patient Problem",
         }
 
         widgets = {
-            "name": forms.TextInput(
-                attrs={"placeholder": "Enter patient name"}
-            ),
-            "age": forms.NumberInput(
-                attrs={"min": "0", "max": "120"}
-            ),
+            "problem": forms.Textarea(attrs={"rows": 3}),
         }
