@@ -29,3 +29,7 @@ staticfiles/
 
 # SQLite database and backups
 *.sqlite3
+
+# Local data-transfer fixtures contain patient data and password hashes
+migration-data/
+*.fixture.json

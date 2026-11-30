@@ -1,16 +1,39 @@
 
 
+from functools import wraps
+
 from django.contrib import messages
 from django.contrib.auth import get_user_model
+from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Max
+from django.core.exceptions import PermissionDenied
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
 
+from clinic.models import ClinicProfile
 from .models import Patient, Payment, DoctorAssignment
 from .forms import PatientRegistrationForm
 
 
+def receptionist_required(view_func):
+    @login_required(login_url="login")
+    @wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        try:
+            profile = request.user.clinic_profile
+        except ClinicProfile.DoesNotExist:
+            raise PermissionDenied
+
+        if profile.role != ClinicProfile.RECEPTIONIST:
+            raise PermissionDenied
+
+        return view_func(request, *args, **kwargs)
+
+    return wrapper
+
+
+@receptionist_required
 def register_patient(request):
     today = timezone.localdate()
 
@@ -44,6 +67,16 @@ def register_patient(request):
 
             else:
                 with transaction.atomic():
+                    # Serialize receptionist registrations on PostgreSQL.
+                    registration_lock = (
+                        ClinicProfile.objects.select_for_update()
+                        .filter(role=ClinicProfile.RECEPTIONIST)
+                        .order_by("pk")
+                        .first()
+                    )
+                    if registration_lock is None:
+                        raise PermissionDenied
+
                     current_count = Patient.objects.filter(
                         registered_at__date=today
                     ).count()
@@ -119,6 +152,7 @@ def register_patient(request):
     )
 
 
+@receptionist_required
 def patient_list(request):
     patients = (
         Patient.objects
@@ -134,6 +168,7 @@ def patient_list(request):
     )
 
 
+@receptionist_required
 def patient_detail(request, pk):
     patient = get_object_or_404(
         Patient.objects
@@ -149,6 +184,7 @@ def patient_detail(request, pk):
     )
 
 
+@receptionist_required
 def payment_list(request):
     payments = Payment.objects.select_related(
         "patient"
@@ -161,6 +197,7 @@ def payment_list(request):
     )
 
 
+@receptionist_required
 def assignment_list(request):
     assignments = DoctorAssignment.objects.select_related(
         "patient",

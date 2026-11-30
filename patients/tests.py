@@ -17,6 +17,15 @@ class PatientRegistrationTests(TestCase):
     def setUp(self):
         User = get_user_model()
 
+        self.receptionist = User.objects.create_user(
+            username="receptionist",
+            password="testpassword123",
+        )
+        ClinicProfile.objects.create(
+            user=self.receptionist,
+            role=ClinicProfile.RECEPTIONIST,
+        )
+
         self.main_doctor = User.objects.create_user(
             username="main_doctor",
             password="testpassword123",
@@ -27,6 +36,8 @@ class PatientRegistrationTests(TestCase):
             role="DOCTOR",
             doctor_type="main_doctor",
         )
+
+        self.client.force_login(self.receptionist)
 
     def test_registration_page_opens(self):
         response = self.client.get(
@@ -185,3 +196,45 @@ class PatientRegistrationTests(TestCase):
         self.assertTrue(patient.is_emergency)
         self.assertIsNone(patient.token_number)
         self.assertIsNone(patient.token_date)
+
+
+class PatientDataAccessTests(TestCase):
+
+    def setUp(self):
+        User = get_user_model()
+        self.patient = Patient.objects.create(
+            name="Protected Patient",
+            gender="female",
+            age=30,
+        )
+        self.urls = [
+            reverse("patients:register_patient"),
+            reverse("patients:patient_list"),
+            reverse("patients:patient_detail", args=[self.patient.pk]),
+            reverse("patients:payment_list"),
+            reverse("patients:assignment_list"),
+        ]
+        self.doctor = User.objects.create_user(
+            username="restricted_doctor",
+            password="testpassword123",
+        )
+        ClinicProfile.objects.create(
+            user=self.doctor,
+            role=ClinicProfile.DOCTOR,
+            doctor_type=ClinicProfile.MAIN_DOCTOR,
+        )
+
+    def test_patient_and_payment_routes_require_receptionist_login(self):
+        for url in self.urls:
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 302)
+                self.assertTrue(response.url.startswith("/login/"))
+
+    def test_doctors_cannot_access_receptionist_patient_and_payment_routes(self):
+        self.client.force_login(self.doctor)
+
+        for url in self.urls:
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 403)
