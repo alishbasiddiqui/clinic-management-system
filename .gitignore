@@ -1,0 +1,35 @@
+﻿__pycache__/
+*.py[cod]
+db.sqlite3
+venv/
+.venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local database
+db.sqlite3
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Generated files
+staticfiles/
+
+# Editor settings
+.vscode/
+
+# SQLite database and backups
+*.sqlite3
+
+# Local data-transfer fixtures contain patient data and password hashes
+migration-data/
+*.fixture.json

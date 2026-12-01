@@ -1,0 +1,131 @@
+
+{% extends "doctor/base.html" %}
+
+{% block title %}{{ patient.name }} - Patient Details{% endblock %}
+
+{% block content %}
+
+<div class="page-heading">
+    <h2>Patient Details</h2>
+    <a class="secondary-link" href="{% url 'dashboard' %}">&larr; Back to Dashboard</a>
+</div>
+
+{% if patient.is_emergency and patient.status != "Completed" %}
+    <div class="alert">
+        EMERGENCY PRIORITY: Arrange immediate clinical assessment.
+    </div>
+{% endif %}
+
+<div class="card">
+    <h2>Patient Information</h2>
+
+    <dl>
+        <dt>Token</dt>
+        <dd>
+            {% if patient.is_emergency %}
+                Emergency
+            {% elif patient.token_number %}
+                T{{ patient.token_number|stringformat:"03d" }}
+            {% else %}
+                -
+            {% endif %}
+        </dd>
+
+        <dt>Patient ID</dt>
+        <dd>{{ patient.patient_code }}</dd>
+
+        <dt>Name</dt>
+        <dd>{{ patient.name }}</dd>
+
+        <dt>Age / Gender</dt>
+        <dd>{{ patient.age }} / {{ patient.get_gender_display }}</dd>
+
+        <dt>Reported Problem</dt>
+        <dd>{{ patient.problem|default:"Not provided" }}</dd>
+
+        <dt>Priority</dt>
+        <dd>
+            {% if patient.is_emergency %}
+                <span class="badge Emergency">Emergency</span>
+            {% else %}
+                <span class="badge Normal">Normal</span>
+            {% endif %}
+        </dd>
+
+        <dt>Status</dt>
+        <dd>
+            <span class="badge st-{{ patient.status|cut:' ' }}">
+                {{ patient.status }}
+            </span>
+        </dd>
+
+        <dt>Registration Time</dt>
+        <dd>{{ patient.registered_at|date:"d M Y, h:i A" }}</dd>
+
+        <dt>Examination Findings</dt>
+        <dd>{{ patient.examination|default:"Not examined yet."|linebreaksbr }}</dd>
+    </dl>
+</div>
+
+{% if patient.status != "Completed" %}
+
+<div class="card">
+    <h2>Patient Examination</h2>
+
+    <p class="muted">
+        Record your examination findings below.
+    </p>
+
+    <form method="post" action="{% url 'examine' patient.pk %}">
+        {% csrf_token %}
+
+        <label for="examination">Examination Findings</label>
+
+        <textarea
+            name="examination"
+            id="examination"
+            rows="5"
+            required
+        >{{ patient.examination }}</textarea>
+
+        <div class="form-actions">
+            <button type="submit">Save Examination</button>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <h2>Prescription</h2>
+
+    <p class="muted">
+        Prescription will be written by the doctor on paper.
+        No digital prescription is recorded in this system.
+    </p>
+</div>
+
+<div class="card">
+    <h2>Complete Consultation</h2>
+
+    <p class="muted">
+        Mark the patient as completed after the consultation.
+    </p>
+
+    <form method="post" action="{% url 'complete' patient.pk %}">
+        {% csrf_token %}
+
+        <button type="submit" class="green">
+            Mark as Completed
+        </button>
+    </form>
+</div>
+
+{% else %}
+
+<div class="card">
+    <h2>Consultation Completed</h2>
+    <p class="muted">This patient's consultation has been completed.</p>
+</div>
+
+{% endif %}
+
+{% endblock %}

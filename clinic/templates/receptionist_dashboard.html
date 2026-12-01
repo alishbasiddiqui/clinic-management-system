@@ -1,110 +1,141 @@
+
 {% load static %}
 <!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Receptionist Dashboard</title>
-    <link rel="stylesheet" href="{% static 'css/style.css' %}" />
-  </head>
-  <body>
-    <header class="topbar">
-      <div>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+
+<header class="topbar">
+    <div>
         <p class="brand">Clinic Management System</p>
         <h1>Receptionist Dashboard</h1>
-      </div>
-      <div class="user-bar">
+    </div>
+
+    <div class="user-bar">
         <span>Logged in as: {{ user.get_username }}</span>
+
         <form method="post" action="{% url 'logout' %}">
-          {% csrf_token %}
-          <button type="submit" class="secondary-button">Logout</button>
+            {% csrf_token %}
+            <button type="submit" class="secondary-button">Logout</button>
         </form>
-      </div>
-    </header>
+    </div>
+</header>
 
-    <main class="dashboard-container">
-      {% if messages %}
+<main class="dashboard-container">
+
+    {% if messages %}
         <ul class="messages">
-          {% for message in messages %}
-            <li class="message {{ message.tags }}">{{ message }}</li>
-          {% endfor %}
+            {% for message in messages %}
+                <li class="message {{ message.tags }}">{{ message }}</li>
+            {% endfor %}
         </ul>
-      {% endif %}
+    {% endif %}
 
-      <section class="summary-section">
+    <section class="summary-section">
         <h2>Overview</h2>
+
         <div class="summary-grid">
-          <article class="summary-card">
-            <h3>Total patients registered today</h3>
-            <p>{{ summary.patients_registered_today }}</p>
-          </article>
-          <article class="summary-card">
-            <h3>Total patients currently waiting</h3>
-            <p>{{ summary.waiting_patients }}</p>
-          </article>
-          <article class="summary-card">
-            <h3>Emergency patients waiting</h3>
-            <p>{{ summary.emergency_waiting }}</p>
-          </article>
+            <article class="summary-card">
+                <h3>Total patients registered today</h3>
+                <p>{{ summary.patients_registered_today }}</p>
+            </article>
+
+            <article class="summary-card">
+                <h3>Total patients currently waiting</h3>
+                <p>{{ summary.waiting_patients }}</p>
+            </article>
+
+            <article class="summary-card">
+                <h3>Emergency patients waiting</h3>
+                <p>{{ summary.emergency_waiting }}</p>
+            </article>
         </div>
-      </section>
+    </section>
 
-      {% if summary.data_available %}
-        <p class="status-note">Dashboard data is available for the connected clinic models.</p>
-      {% else %}
-        <p class="status-note">Patient and queue models are not yet available in this project. Statistics will appear once the relevant module is integrated.</p>
-      {% endif %}
+    <p class="status-note">
+        Dashboard connected to the central patient database.
+    </p>
 
-      <section class="panel">
-        <h2>Today's patient queue</h2>
-        {% if queue.available %}
-          {% if queue.items %}
+    <section class="panel">
+        <h2>Today's Patient Queue</h2>
+
+        {% if queue.items %}
             <div class="table-wrapper">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Token</th>
-                    <th>Patient ID</th>
-                    <th>Patient name</th>
-                    <th>Assigned doctor</th>
-                    <th>Priority</th>
-                    <th>Queue status</th>
-                    <th>Registration time</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {% for item in queue.items %}
-                    <tr>
-                      <td>{{ item.token_number|default:'-' }}</td>
-                      <td>{{ item.patient_id|default:'-' }}</td>
-                      <td>{{ item.patient_name|default:'-' }}</td>
-                      <td>{{ item.doctor|default:'-' }}</td>
-                      <td>{{ item.priority|default:'-' }}</td>
-                      <td>{{ item.queue_status|default:'-' }}</td>
-                      <td>{{ item.registration_time|default:'-' }}</td>
-                    </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
-            </div>
-          {% else %}
-            <p>No patients have been registered today.</p>
-          {% endif %}
-        {% else %}
-          <p>No patients have been registered today.</p>
-          <p>The patient queue will appear once the relevant module is integrated.</p>
-        {% endif %}
-      </section>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Token</th>
+                            <th>Patient ID</th>
+                            <th>Patient Name</th>
+                            <th>Assigned Doctor</th>
+                            <th>Priority</th>
+                            <th>Queue Status</th>
+                            <th>Registration Time</th>
+                        </tr>
+                    </thead>
 
-      <section class="panel">
-        <h2>Quick navigation</h2>
+                    <tbody>
+                        {% for item in queue.items %}
+                            <tr>
+                                <td>{{ item.token_display }}</td>
+
+                                <td>{{ item.patient_id }}</td>
+
+                                <td>{{ item.patient_name }}</td>
+
+                                <td>
+                                    {{ item.patient.doctor_assignment.assigned_doctor.username|default:"-" }}
+                                </td>
+
+                                <td>
+                                    {{ item.priority }}
+                                </td>
+
+                                <td>
+                                    {{ item.queue_status }}
+                                </td>
+
+                                <td>
+                                    {{ item.registration_time|date:"h:i A" }}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p>No patients have been registered today.</p>
+        {% endif %}
+    </section>
+
+    <section class="panel">
+        <h2>Quick Navigation</h2>
+
         <div class="nav-grid">
-          <button type="button" class="nav-button" disabled>Patient Registration (Coming soon)</button>
-          <button type="button" class="nav-button" disabled>Payments (Coming soon)</button>
-          <button type="button" class="nav-button" disabled>Doctor Assignment (Coming soon)</button>
-          <button type="button" class="nav-button" disabled>Token Management (Coming soon)</button>
+            <a href="{% url 'patients:register_patient' %}" class="nav-button">
+                Patient Registration
+            </a>
+
+            <a href="{% url 'patients:patient_list' %}" class="nav-button">
+                Patient Records
+            </a>
+
+            <a href="{% url 'patients:payment_list' %}" class="nav-button">
+                Payments
+            </a>
+
+            <a href="{% url 'patients:assignment_list' %}" class="nav-button">
+                Doctor Assignments
+            </a>
         </div>
-      </section>
-    </main>
-  </body>
+    </section>
+
+</main>
+
+</body>
 </html>
