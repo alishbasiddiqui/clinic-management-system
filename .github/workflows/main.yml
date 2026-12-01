@@ -1,3 +1,4 @@
+
 name: Clinic Management CI/CD
 
 on:
@@ -50,4 +51,4 @@ jobs:
       - name: Run automated tests
         run: python manage.py test
 
-      # Hosting has not been selected. This workflow intentionally has no deploy job.
+      # This workflow intentionally has no deploy job.
