@@ -39,7 +39,14 @@
                     <td>{{ patient.name }}</td>
                     <td>{{ patient.get_gender_display }}</td>
                     <td>{{ patient.age }}</td>
-                    <td>{{ patient.token|truncatechars:12 }}</td>
+
+                    <td>
+                        {% if patient.is_emergency %}
+                            Emergency
+                        {% else %}
+                            T{{ patient.token_number|stringformat:"03d" }}
+                        {% endif %}
+                    </td>
 
                     <td>
                         {% if patient.doctor_assignment %}

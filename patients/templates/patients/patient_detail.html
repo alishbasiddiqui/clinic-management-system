@@ -16,7 +16,11 @@
 
         <p>
             <strong>Token:</strong>
-            {{ patient.token }}
+            {% if patient.is_emergency %}
+                Emergency
+            {% else %}
+                T{{ patient.token_number|stringformat:"03d" }}
+            {% endif %}
         </p>
     </div>
 
