@@ -1,4 +1,5 @@
 
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
@@ -200,3 +201,4 @@ class ClinicAuthenticationTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url.split('?')[0], '/login/')
+
